@@ -143,4 +143,15 @@ class XiaoHongShuParser(BaseParser):
         if not matched:
             raise ParseException("小红书分享链接失效或内容已删除")
 
-        return matched.group(1).replace("undefined", "null")
+        # The page state can contain JavaScript values outside quoted JSON strings.
+        tokens = r'"(?:\\.|[^"\\])*"|(?<![\w$.])(?:undefined|(?:new\s+)?Set\(\[\]\))(?![\w$])'
+
+        def normalize(match: re.Match[str]) -> str:
+            value = match[0]
+            if value.startswith('"'):
+                return value
+            if value == "undefined":
+                return "null"
+            return "[]"
+
+        return re.sub(tokens, normalize, matched.group(1))
