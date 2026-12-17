@@ -1,7 +1,27 @@
 import asyncio
 
 import pytest
+import msgspec
 from nonebot import logger
+
+
+def test_initial_state_normalizes_javascript_values():
+    from nonebot_plugin_parser.parsers import XiaoHongShuParser
+
+    html = (
+        '<script>window.__INITIAL_STATE__={"empty":new Set([]),'
+        '"bare":Set([]),"missing":undefined,"text":"undefined new Set([])"}'
+        "</script>"
+    )
+
+    raw = XiaoHongShuParser()._extract_initial_state_raw(html)
+
+    assert msgspec.json.decode(raw) == {
+        "empty": [],
+        "bare": [],
+        "missing": None,
+        "text": "undefined new Set([])",
+    }
 
 
 @pytest.mark.asyncio
