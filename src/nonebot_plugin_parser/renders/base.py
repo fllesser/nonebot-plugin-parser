@@ -32,13 +32,13 @@ class BaseRenderer(ABC):
         raise NotImplementedError
 
     async def render_contents(self) -> AsyncGenerator[UniMessage[Any], None]:
+        """按图集顺序合并实况与静态图片，普通视频和语音独立发送。"""
         failed_count = 0
-        # 可合并的 Seg，例如 文字，图片
         mergeable_segs: list[ForwardNodeInner] = []
-        # 不可合并的 Seg，例如 视频，语音
-        other_segs: list[ForwardNodeInner] = []
+        need_forward = pconfig.need_forward_contents or self.result.is_video_album
 
-        def on_error(e: Exception):
+        def on_error(e: Exception) -> None:
+            """只统计未被主动忽略的下载失败。"""
             if not isinstance(e, IgnoreException):
                 nonlocal failed_count
                 failed_count += 1
@@ -52,6 +52,9 @@ class BaseRenderer(ABC):
                 continue
 
             match cont:
+                case VideoContent(is_live_photo=True):
+                    mergeable_segs.append(UniHelper.video_seg(path))
+                    need_forward = True
                 case VideoContent() as video:
                     if video.gif_path and (gif_path := await video.gif_path.safe_get()):
                         mergeable_segs.append(UniHelper.img_seg(gif_path))
@@ -77,15 +80,11 @@ class BaseRenderer(ABC):
                     img_seg += cont.alt
                 mergeable_segs.append(img_seg)
 
-        if mergeable_segs or other_segs:
-            if pconfig.need_forward_contents or len(other_segs) > 1 or (len(mergeable_segs) + len(other_segs)) > 4:
-                forward_msg = UniHelper.construct_forward_message(mergeable_segs + other_segs)
-                yield UniMessage(forward_msg)
+        if mergeable_segs:
+            if need_forward or len(mergeable_segs) > 4:
+                yield UniMessage(UniHelper.construct_forward_message(mergeable_segs))
             else:
-                if mergeable_segs:
-                    yield UniMessage(mergeable_segs)
-                for other_seg in other_segs:
-                    yield UniMessage(other_seg)
+                yield UniMessage(mergeable_segs)
 
         if failed_count > 0:
             message = f"{failed_count} 项媒体下载失败"
