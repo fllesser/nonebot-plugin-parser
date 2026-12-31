@@ -4,7 +4,8 @@ from typing import ClassVar
 from httpx import Cookies, AsyncClient
 from nonebot import logger
 
-from ..base import Platform, BaseParser, PlatformEnum, ParseException, handle, pconfig
+from . import explore, discovery
+from ..base import Platform, BaseParser, ParseResult, PlatformEnum, ParseException, handle, pconfig
 
 
 class XiaoHongShuParser(BaseParser):
@@ -51,9 +52,15 @@ class XiaoHongShuParser(BaseParser):
             logger.warning(f"parse_explore failed, error: {e}, fallback to parse_discovery")
             return await self.parse_discovery(f"{xhs_domain}/discovery/item/{query}")
 
-    async def parse_explore(self, url: str, xhs_id: str):
-        from . import explore
+    def _add_images(self, result: ParseResult, image_urls: list[str]) -> None:
+        """视频笔记首图是封面，其余图片按顺序进入合集，纯图文保留全部图片。"""
+        if result.video:
+            image_urls = image_urls[1:]
+            result.is_video_album = bool(image_urls)
+        result.contents.extend(self.create_images(image_urls))
 
+    async def parse_explore(self, url: str, xhs_id: str) -> ParseResult:
+        """解析小红书网页版笔记。"""
         async with AsyncClient(headers=self.headers, timeout=self.timeout) as client:
             response = await client.get(url)
             # may be 302
@@ -81,19 +88,13 @@ class XiaoHongShuParser(BaseParser):
             text=note_detail.desc,
         )
 
-        # 添加视频内容
         if note_detail.is_video:
             result.video = self.create_video(*note_detail.video_cover_duration)
-
-        # 添加图片内容
-        elif image_urls := note_detail.image_urls:
-            result.contents.extend(self.create_images(image_urls))
-
+        self._add_images(result, note_detail.image_urls)
         return result
 
-    async def parse_discovery(self, url: str):
-        from . import discovery
-
+    async def parse_discovery(self, url: str) -> ParseResult:
+        """解析移动分享页，预加载图片只用于视频封面。"""
         async with AsyncClient(
             headers=self.ios_headers,
             timeout=self.timeout,
@@ -119,22 +120,13 @@ class XiaoHongShuParser(BaseParser):
             timestamp=note_data.time // 1000,
         )
 
+        image_urls = note_data.image_urls
         if note_data.is_video:
             video_url, duration = note_data.url_and_duration
-
-            if preload_data:
-                cover_url = preload_data.image_urls[0]
-            else:
-                cover_url = note_data.image_urls[0]
-
-            result.video = self.create_video(
-                video_url,
-                cover_url,
-                duration,
-            )
-        elif img_urls := note_data.image_urls:
-            result.contents.extend(self.create_images(img_urls))
-
+            covers = preload_data.image_urls if preload_data else []
+            covers = covers or image_urls
+            result.video = self.create_video(video_url, covers[0] if covers else None, duration)
+        self._add_images(result, image_urls)
         return result
 
     def _extract_initial_state_raw(self, html: str) -> str:

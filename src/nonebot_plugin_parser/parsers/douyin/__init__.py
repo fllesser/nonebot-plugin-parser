@@ -1,6 +1,6 @@
 import re
 import json
-from typing import ClassVar
+from typing import Final, ClassVar
 
 from httpx import AsyncClient
 
@@ -8,11 +8,15 @@ from ..base import (
     COMMON_TIMEOUT,
     Platform,
     BaseParser,
+    ParseResult,
     PlatformEnum,
     ParseException,
     handle,
 )
 from .aweme import decoder
+
+STATIC_IMAGE: Final = 2
+LIVE_PHOTO: Final = 5
 
 
 class DouyinParser(BaseParser):
@@ -45,7 +49,8 @@ class DouyinParser(BaseParser):
         aweme_id = searched.group("aweme_id")
         return await self.parse_aweme(aweme_id)
 
-    async def parse_aweme(self, aweme_id: str):
+    async def parse_aweme(self, aweme_id: str) -> ParseResult:
+        """解析抖音作品，每张实况照片只生成一个带封面的视频。"""
         async with AsyncClient(
             headers=self.headers,
             timeout=COMMON_TIMEOUT,
@@ -78,21 +83,20 @@ class DouyinParser(BaseParser):
         # 添加图片内容
         if images := aweme.images:
             for image in images:
-                if image.clip_type == 2 or image.clip_type is None:
-                    result.contents.append(
-                        self.create_image(
-                            url_or_task=image.url_list[-1],
-                        )
-                    )
-                elif image_video := image.video:
-                    result.contents.extend(
-                        [
-                            self.create_image(
-                                url_or_task=image_video.cover.url_list[-1],
-                            ),
-                            self.create_video(url_or_task=image_video.play_addr.url),
-                        ]
-                    )
+                if image.clip_type in (None, STATIC_IMAGE):
+                    result.contents.append(self.create_image(image.url_list[-1]))
+                    continue
+
+                if not (clip := image.video):
+                    continue
+
+                if image.clip_type == LIVE_PHOTO:
+                    live_photo = self.create_video(clip.play_addr.url, cover_url=image.url_list[-1])
+                    live_photo.is_live_photo = True
+                    result.contents.append(live_photo)
+                else:
+                    result.contents.append(self.create_image(clip.cover.url_list[-1]))
+                    result.contents.append(self.create_video(clip.play_addr.url))
             if music := aweme.music:
                 if not music.is_original_sound:
                     if music.play_url.uri == "":

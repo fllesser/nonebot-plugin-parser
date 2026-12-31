@@ -1,0 +1,90 @@
+{
+  "aweme_detail": {
+    "aweme_id": "7724625291511585956",
+    "author": {
+      "uid": "12345",
+      "nickname": "测试用户",
+      "avatar_thumb": {
+        "url_list": [
+          "https://example.com/avatar.jpg"
+        ]
+      }
+    },
+    "share_info": {
+      "share_desc": "在抖音，记录美好生活",
+      "share_desc_info": "#在抖音，记录美好生活#实况图集"
+    },
+    "create_time": 1777172939,
+    "share_url": "https://www.douyin.com/note/7724625291511585956",
+    "images": [
+      {
+        "url_list": [
+          "https://example.com/static-1.jpg"
+        ],
+        "video": {
+          "cover": {
+            "url_list": [
+              "https://example.com/cover-1.jpg"
+            ]
+          },
+          "duration": 2934,
+          "play_addr": {
+            "uri": "live-photo-1"
+          }
+        },
+        "live_photo_type": 1
+      },
+      {
+        "url_list": [
+          "https://example.com/static-2.jpg"
+        ],
+        "video": {
+          "cover": {
+            "url_list": [
+              "https://example.com/cover-2.jpg"
+            ]
+          },
+          "duration": 1567,
+          "play_addr": {
+            "uri": "live-photo-2"
+          }
+        },
+        "live_photo_type": 1
+      },
+      {
+        "url_list": [
+          "https://example.com/static-3.jpg"
+        ],
+        "video": {
+          "cover": {
+            "url_list": [
+              "https://example.com/cover-3.jpg"
+            ]
+          },
+          "duration": 1934,
+          "play_addr": {
+            "uri": "live-photo-3"
+          }
+        },
+        "live_photo_type": 1
+      },
+      {
+        "url_list": [
+          "https://example.com/static-4.jpg"
+        ],
+        "video": {
+          "cover": {
+            "url_list": [
+              "https://example.com/cover-4.jpg"
+            ]
+          },
+          "duration": 2167,
+          "play_addr": {
+            "uri": "live-photo-4"
+          }
+        },
+        "live_photo_type": 1
+      }
+    ]
+  }
+}
