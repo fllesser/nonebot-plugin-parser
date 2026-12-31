@@ -64,3 +64,38 @@ async def test_douyin_album_delivery(
     assert summary
     assert all(node.type == "node" for node in album)
     assert [[seg.type for seg in node.data["content"]] for node in album] == [[kind] for kind in expected]
+
+
+async def test_missing_live_video_keeps_static_images_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    respx_mock: respx.MockRouter,
+) -> None:
+    """跳过缺少视频的实况项，关闭合并转发时按原顺序直接发送前后两张静态图。"""
+    plugin = require("nonebot_plugin_parser")
+    parser = plugin.parsers.DouyinParser()
+    fixture = Path(__file__).with_name("douyin_live_photo.json")
+    response = plugin.parsers.douyin.decoder.decode(fixture.read_bytes())
+    aweme = response.aweme_detail
+    assert aweme.images
+    aweme.images = aweme.images[:3]
+    first, incomplete, last = aweme.images
+    first.clip_type = last.clip_type = 2
+    incomplete.clip_type = 5
+    incomplete.video = None
+
+    monkeypatch.setattr(parser.downloader, "cache_dir", tmp_path)
+    monkeypatch.setattr(plugin.pconfig, "parser_need_forward_contents", False)
+    monkeypatch.setattr(plugin.pconfig, "parser_use_base64", False)
+    respx_mock.get("https://www.douyin.com/aweme/v1/web/aweme/detail/").respond(content=json.encode(response))
+    respx_mock.get(host="example.com").respond(content=b"image")
+
+    result = await parser.parse_aweme(aweme.aweme_id)
+    await result.ensure_downloads_complete(suppress_errors=False)
+    renderer = plugin.renders.DefaultRenderer(result)
+    bot = Bot(get_adapter(Adapter), "123456")
+    (message,) = [await msg.export(bot=bot) async for msg in renderer.render_contents()]
+
+    expected = [(tmp_path / plugin.utils.generate_file_name(img.url_list[-1])).as_uri() for img in (first, last)]
+    assert [seg.type for seg in message] == ["image", "image"]
+    assert [seg.data["file"] for seg in message] == expected
